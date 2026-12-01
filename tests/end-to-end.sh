@@ -97,7 +97,7 @@ echo 'PASS: OIDC routes and button are inactive by default'
 docker exec -i -u www-data -w /opt/kimai "$app" sh -c 'umask 077; cat > .env.prod.local' <<'ENV'
 KIMAI_OIDC_ENABLED=1
 KIMAI_OIDC_CLIENT_SECRET=fixture-secret
-KIMAI_OIDC_CONFIG='{"issuer":"https://oidc-provider:9443","client_id":"fixture-client","redirect_uri":"https://time.example.com/auth/oidc/callback","scopes":["profile","fixture:scope"],"button_label":"Company <SSO>","button_variant":"primary","links":{"https://oidc-provider:9443":{"fixture-subject":1}},"claim_requirements":{"email_verified":true},"role_claim":"groups","role_map":{"fixture-admins":["ROLE_ADMIN"]}}'
+KIMAI_OIDC_CONFIG='{"issuer":"https://oidc-provider:9443","client_id":"fixture-client","trusted_additional_audiences":["fixture-project"],"redirect_uri":"https://time.example.com/auth/oidc/callback","scopes":["profile","fixture:scope"],"button_label":"Company <SSO>","button_variant":"primary","links":{"https://oidc-provider:9443":{"fixture-subject":1}},"claim_requirements":{"email_verified":true},"role_claim":"groups","role_map":{"fixture-admins":["ROLE_ADMIN"]}}'
 ENV
 
 CHECK_TOTP=1 bash "$repo/tests/http-flow.sh" "$app" "$base"

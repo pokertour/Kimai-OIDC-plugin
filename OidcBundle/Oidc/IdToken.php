@@ -70,21 +70,7 @@ final class IdToken
         }
 
         $claims = json_decode(self::decode($payload), true, flags: JSON_THROW_ON_ERROR);
-        $audience = $claims['aud'] ?? [];
-        $audience = is_string($audience) ? [$audience] : $audience;
-        $now = time();
-        if (($claims['iss'] ?? null) !== $config['issuer']
-            || !is_array($audience) || !array_is_list($audience)
-            || count($audience) !== 1 || $audience[0] !== $config['client_id']
-            || (array_key_exists('azp', $claims) && $claims['azp'] !== $config['client_id'])
-            || !is_string($claims['sub'] ?? null) || $claims['sub'] === '' || strlen($claims['sub']) > 255
-            || !is_int($claims['exp'] ?? null) || $claims['exp'] <= $now
-            || !is_int($claims['iat'] ?? null) || $claims['iat'] > $now + 60 || $claims['iat'] < $now - 660
-            || (array_key_exists('nbf', $claims) && (!is_int($claims['nbf']) || $claims['nbf'] > $now + 60))
-            || !is_string($claims['nonce'] ?? null) || !hash_equals($nonce, $claims['nonce'])
-        ) {
-            throw new FlowException('Invalid OIDC claims.');
-        }
+        $this->verifyClaims($claims, $config, $nonce);
 
         if (array_key_exists('at_hash', $claims) && ($accessToken === null
             || $claims['at_hash'] !== self::encode(substr(hash('sha256', $accessToken, true), 0, 16)))
@@ -93,6 +79,51 @@ final class IdToken
         }
 
         return $claims;
+    }
+
+    private function verifyClaims(array $claims, array $config, string $nonce): void
+    {
+        if (($claims['iss'] ?? null) !== $config['issuer']) {
+            throw new FlowException('ID token issuer does not match the configured issuer.');
+        }
+
+        $audience = $claims['aud'] ?? [];
+        $audience = is_string($audience) ? [$audience] : $audience;
+        if (!is_array($audience) || !array_is_list($audience)
+            || !in_array($config['client_id'], $audience, true)
+        ) {
+            throw new FlowException('ID token audience does not include the configured client ID.');
+        }
+
+        $additionalAudiences = $config['trusted_additional_audiences'] ?? [];
+        foreach ($audience as $entry) {
+            if ($entry !== $config['client_id'] && !in_array($entry, $additionalAudiences, true)) {
+                throw new FlowException('ID token includes an unconfigured additional audience.');
+            }
+        }
+
+        if ((count($audience) > 1 || array_key_exists('azp', $claims))
+            && ($claims['azp'] ?? null) !== $config['client_id']
+        ) {
+            throw new FlowException('ID token authorized party does not match the configured client ID.');
+        }
+        if (!is_string($claims['sub'] ?? null) || $claims['sub'] === '' || strlen($claims['sub']) > 255) {
+            throw new FlowException('ID token subject is invalid.');
+        }
+
+        $now = time();
+        if (!is_int($claims['exp'] ?? null) || $claims['exp'] <= $now) {
+            throw new FlowException('ID token expiration is missing, invalid or expired.');
+        }
+        if (!is_int($claims['iat'] ?? null) || $claims['iat'] > $now + 60 || $claims['iat'] < $now - 660) {
+            throw new FlowException('ID token issue time is invalid or outside the accepted window.');
+        }
+        if (array_key_exists('nbf', $claims) && (!is_int($claims['nbf']) || $claims['nbf'] > $now + 60)) {
+            throw new FlowException('ID token is not yet valid or its not-before time is invalid.');
+        }
+        if (!is_string($claims['nonce'] ?? null) || !hash_equals($nonce, $claims['nonce'])) {
+            throw new FlowException('ID token nonce does not match the browser session.');
+        }
     }
 
     private static function integer(string $value): string

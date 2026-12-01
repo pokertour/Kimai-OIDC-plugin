@@ -38,6 +38,7 @@ final class Settings
 
         $config += [
             'scopes' => [],
+            'trusted_additional_audiences' => [],
             'links' => [],
             'link_by_verified_email' => false,
             'button_label' => 'Sign in with OpenID Connect',
@@ -57,6 +58,16 @@ final class Settings
             || ($config['client_auth'] !== 'none' && $this->secret === '')
         ) {
             throw new FlowException('Invalid OIDC configuration.');
+        }
+
+        $audiences = $config['trusted_additional_audiences'];
+        if (!is_array($audiences) || !array_is_list($audiences)) {
+            throw new FlowException('Invalid OIDC additional audience list.');
+        }
+        foreach ($audiences as $audience) {
+            if (!is_string($audience) || trim($audience) === '') {
+                throw new FlowException('Invalid OIDC additional audience.');
+            }
         }
 
         foreach ($config['scopes'] as $scope) {
