@@ -1,0 +1,33 @@
+name: Kimai OIDC
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configuration and protocol checks
+        run: |
+          docker run --rm --entrypoint bash \
+            -e APP_SECRET=integration-test-only \
+            -e 'DATABASE_URL=mysql://unused:unused@localhost/unused?serverVersion=11.4.0-MariaDB' \
+            -v "$PWD:/poc:ro" -w /opt/kimai kimai/kimai2:2.71.0 \
+            -c 'set -e; cp -R /poc/OidcBundle var/plugins/; php bin/console lint:container; bash /poc/tests/security-integration.sh'
+      - name: HTTP sign-in and coexistence checks
+        run: bash tests/end-to-end.sh
+      - name: Package OidcBundle
+        run: bash scripts/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OidcBundle
+          path: dist/OidcBundle-*.zip
+          if-no-files-found: error

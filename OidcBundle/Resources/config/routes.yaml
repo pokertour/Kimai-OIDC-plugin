@@ -1,0 +1,19 @@
+kimai_oidc_start:
+    path: /auth/oidc/start
+    controller: KimaiPlugin\OidcBundle\Controller\OidcController::start
+    methods: [GET]
+
+kimai_oidc_callback:
+    path: /auth/oidc/callback
+    controller: KimaiPlugin\OidcBundle\Controller\OidcController::callback
+    methods: [GET]
+
+kimai_oidc_failed:
+    path: /auth/oidc/failed
+    controller: KimaiPlugin\OidcBundle\Controller\OidcController::failed
+    methods: [GET]
+
+kimai_oidc_script:
+    path: /auth/oidc/login.js
+    controller: KimaiPlugin\OidcBundle\Controller\OidcController::script
+    methods: [GET]

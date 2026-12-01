@@ -1,51 +1,95 @@
-# Kimai OIDC plugin
+# Kimai OpenID Connect
 
-This proof of concept registers an inert Symfony Security authenticator on Kimai's `secured_area` firewall. It supports no requests and exposes no routes. The validation target is Kimai 2.71.0 with Symfony SecurityBundle 6.4.48.
+Sign in to Kimai through an OpenID Connect provider. The plugin adds an optional login button and uses Kimai's existing web firewall, local account, roles and two-factor authentication. The compatibility target is Kimai 2.71.0 with Symfony 6.4 and PHP 8.2 or newer with OpenSSL.
 
-## How registration works
+## Install
 
-Kimai discovers `var/plugins/OidcBundle/OidcBundle.php` through its existing `KimaiPlugin\\` Composer mapping. The class implements Kimai's `PluginInterface`, and the bundle ships the required `extra.kimai` metadata in `composer.json`. Kimai skips dynamic plugin discovery in its `test` environment, so the integration test uses `prod` on a disposable installation.
-
-Symfony calls `PrependExtensionInterface::prepend()` before processing extension configuration. The plugin uses that hook to register the service and calls `loadFromExtension()` to **append** a security configuration fragment after Kimai's configuration. Symfony merges the named `secured_area` firewall and appends the new ID to the scalar list of custom authenticators. Using `prependExtensionConfig()` here would define `secured_area` first. Symfony disallows new firewall keys in later fragments, so Kimai's subsequent `dev` and `api` definitions would be rejected.
-
-The integration test compares the full normalized security configuration and inspects the authenticator instances in the compiled firewall. The form entry point, SAML, LDAP, 2FA and API settings are covered by that comparison. Live SAML, LDAP and 2FA sign-ins require their own configured test services and accounts.
-
-## Install on a disposable Kimai instance
-
-Copy the `OidcBundle` directory as `var/plugins/OidcBundle` under the Kimai root. Use your installation's PHP user for console commands.
+1. Unzip the release into Kimai's `var/plugins` directory. The resulting path must be `var/plugins/OidcBundle/OidcBundle.php`. Ensure the Kimai PHP user can read the entire bundle.
+2. Register an OpenID Connect application for the **Authorization Code** grant with **PKCE S256** and **RS256** ID tokens. Register an exact HTTPS callback such as `https://time.example.com/auth/oidc/callback`. For Kimai served from a subdirectory, include that prefix in the URI.
+3. Set the environment variables below in Kimai's runtime, through your deployment's configuration and secret store. A local deployment can use its private, untracked Symfony dotenv override. Apply the same settings to the web and console processes.
+4. Clear the production cache as the Kimai PHP user. Reload PHP workers if the deployment uses cached environment variables or OPcache. Visit the login page with JavaScript enabled.
 
 ```sh
 APP_ENV=prod php bin/console cache:clear
-APP_ENV=prod php bin/console debug:config security
-APP_ENV=prod php bin/console debug:firewall
+APP_ENV=prod php bin/console debug:router kimai_oidc_callback
 APP_ENV=prod php bin/console debug:firewall secured_area
-APP_ENV=prod php bin/console debug:firewall api
 ```
 
-The firewall order should be `dev`, `api`, `secured_area`. The `secured_area` authenticator list should include both `App\Saml\SamlAuthenticator` and `KimaiPlugin\OidcBundle\Security\InertAuthenticator`. The API firewall should contain no OIDC authenticator.
+## Configuration
 
-## Run the integration test
+Set `KIMAI_OIDC_ENABLED=1` to enable OIDC. Supply the JSON object below as the value of `KIMAI_OIDC_CONFIG`. Store the provider secret in `KIMAI_OIDC_CLIENT_SECRET` when using a confidential client.
 
-From this repository, run the test in the pinned Kimai image. The test compiles a baseline with the plugin disabled, then enables it and recompiles. It also checks that the authenticator ignores representative requests and fails closed if called directly. The console checks do not connect to a database.
+```json
+{
+  "issuer": "https://identity.example.com/realms/example",
+  "client_id": "kimai",
+  "redirect_uri": "https://time.example.com/auth/oidc/callback",
+  "client_auth": "client_secret_basic",
+  "scopes": ["profile", "email", "kimai:access"],
+  "button_label": "Sign in with Example SSO",
+  "button_variant": "primary",
+  "links": {
+    "https://identity.example.com/realms/example": {
+      "example-provider-subject": 42
+    }
+  },
+  "claim_requirements": {
+    "email_verified": true
+  },
+  "role_claim": "groups",
+  "role_map": {
+    "kimai-users": ["ROLE_USER"],
+    "kimai-admins": ["ROLE_ADMIN"]
+  }
+}
+```
+
+| Setting | Behavior |
+| --- | --- |
+| `issuer` | Exact issuer from the provider's discovery document and ID token, including any tenant path or trailing slash. Kimai must be able to access it with valid TLS. |
+| `client_id`, `redirect_uri` | The application's ID and exact registered callback. |
+| `client_auth` | `client_secret_basic` by default. Also supports `client_secret_post` and `none` for explicitly public PKCE clients. |
+| `scopes` | Array of provider-defined scope strings. `openid` is always requested once. Scopes request claims and access from the provider. They do not grant Kimai permissions. |
+| `button_label`, `button_variant` | Plain-text label and one of `outline-primary`, `primary`, `outline-secondary`. The button is added through Kimai's login theme event. |
+| `links` | Map of exact issuer to exact OIDC subject to existing Kimai numeric user ID. Obtain the subject from a trusted provider admin view or audit source for this particular client. |
+| `claim_requirements` | Optional exact values for top-level claims in the signed ID token. The example uses a boolean `true`. Remove this rule if your provider cannot emit that claim and your access policy does not require it. |
+| `role_claim`, `role_map` | Optional role gate. A string or list in the signed claim selects role grants. At least one value must map, and all explicit local roles beyond `ROLE_USER` must be covered. Kimai remains the authority for account roles. |
+
+Choose the target account explicitly and check the link before granting access to a privileged account. The plugin refuses unknown or disabled accounts. It uses no email-based linking or automatic account creation. When restoring or reusing a database, review IDs before re-enabling sign-in. Changes to links or provider claims apply at the next OIDC sign-in. Revoke active Kimai sessions separately when you need immediate offboarding.
+
+### Provider settings
+
+| Provider | Issuer and setup |
+| --- | --- |
+| Keycloak | `https://identity.example.com/realms/example`. Enable standard flow and require PKCE S256. Add client scopes or protocol mappers for any claims you consume. |
+| Authentik | `https://identity.example.com/application/o/kimai/` for the default per-provider issuer mode. Use OAuth2/OpenID Provider with a signing key and map custom claims into the ID token. Copy the issuer exactly from discovery. |
+| Zitadel | `https://identity.example.com` for a custom issuer. Select authorization code with PKCE and use the application's configured client authentication method. Example custom scopes use fictional IDs `urn:zitadel:iam:org:id:123456789012345678` and `urn:zitadel:iam:org:project:roles`. A nested roles object needs a separate flat ID-token claim if you want to use the role gate. |
+| Microsoft Entra ID | Use a tenant-specific v2 issuer such as `https://login.microsoftonline.com/00000000-0000-0000-0000-000000000001/v2.0`, a Web redirect URI and `client_secret_post`. Configure optional ID-token claims or app roles as needed. Group overage responses do not themselves grant access. |
+
+The supported discovery profile uses a single issuer per Kimai deployment, HTTPS endpoints on its origin, top-level GET callbacks, and trusted RSA signing keys with a `kid`. Configure the provider to place all required claims in the ID token. For a provider hosted on a private network, install its CA in the Kimai runtime's trust store where needed. The plugin verifies TLS and rejects outbound redirects.
+
+Use a normal SameSite=Lax session cookie policy for the cross-site top-level callback and Secure cookies on HTTPS. Configure the web server and upstream proxies to omit or redact query strings on `/auth/oidc/callback` so authorization codes do not appear in access logs. The plugin stores a short-lived single-use transaction in the browser's server-side session and does not persist provider tokens.
+
+## Logout and rollback
+
+Use Kimai's ordinary logout to end the local session. The provider session is managed by the provider, so a later OIDC sign-in may reuse it.
+
+Set `KIMAI_OIDC_ENABLED=0` and reload the runtime environment to hide the button and disable OIDC sign-in. To remove the authenticator from the firewall, add `var/plugins/OidcBundle/.disabled` and run `APP_ENV=prod php bin/console cache:clear`. This plugin adds no database tables. Existing sessions follow Kimai's usual session lifecycle.
+
+## Development and validation
+
+The bundle appends its authenticator configuration before Symfony processes extensions. Appending preserves `dev`, `api` and `secured_area` order, and retains Kimai's SAML authenticator and form entry point.
+
+Run the protocol and firewall regression checks on the target Kimai release:
 
 ```sh
 docker run --rm --entrypoint bash \
   -e APP_SECRET=integration-test-only \
   -e 'DATABASE_URL=mysql://unused:unused@localhost/unused?serverVersion=11.4.0-MariaDB' \
   -v "$PWD:/poc:ro" -w /opt/kimai kimai/kimai2:2.71.0 \
-  -c 'set -e; cp -R /poc/OidcBundle var/plugins/; bash /poc/tests/security-integration.sh'
+  -c 'set -e; cp -R /poc/OidcBundle var/plugins/; php bin/console lint:container; bash /poc/tests/security-integration.sh'
 ```
 
-## Roll back
-
-From the Kimai root, disable bundle discovery and rebuild the cache.
-
-```sh
-touch var/plugins/OidcBundle/.disabled
-APP_ENV=prod php bin/console cache:clear
-APP_ENV=prod php bin/console debug:firewall secured_area
-```
-
-Confirm that SAML remains listed and the inert authenticator is absent. The bundle requires no database changes. To re-enable it, remove `.disabled` and clear the cache again.
+Run `bash tests/end-to-end.sh` to exercise a disposable Kimai instance, MariaDB and a local HTTPS OIDC fixture. Run `bash scripts/package.sh` to produce the versioned installable ZIP in `dist/`. CI runs both suites and uploads that ZIP.
 
 The code is licensed under AGPL-3.0-or-later. See [LICENSE](LICENSE).
