@@ -106,3 +106,17 @@ EXPECT_REJECTION=role bash "$repo/tests/http-flow.sh" "$app" "$base"
 docker exec -u www-data -w /opt/kimai "$app" sed -i -e 's/"ROLE_USER"/"ROLE_ADMIN"/' \
     -e 's/"fixture-subject":1/"another-subject":1/' .env.prod.local
 EXPECT_REJECTION=link bash "$repo/tests/http-flow.sh" "$app" "$base"
+
+docker exec -u www-data -w /opt/kimai "$app" sed -i     -e 's/"claim_requirements":{"email_verified":true},/"link_by_verified_email":true,/' .env.prod.local
+EXPECT_REJECTION=email-reserved bash "$repo/tests/http-flow.sh" "$app" "$base"
+
+docker exec -u www-data -w /opt/kimai "$app" sed -i     -e 's|"links":{"https://oidc-provider:9443":{"another-subject":1}},||' .env.prod.local
+"${console[@]}" dbal:run-sql "UPDATE kimai2_users SET totp_enabled = 0, totp_secret = NULL WHERE username = 'oidc-fixture'" >/dev/null
+TEST_FORM_PASSWORD='' bash "$repo/tests/http-flow.sh" "$app" "$base"
+echo 'PASS: A verified email opens the existing Kimai account without a subject link'
+
+"${compose[@]}" exec -T oidc-provider touch /tmp/fixture-unverified-email
+EXPECT_REJECTION=email-unverified bash "$repo/tests/http-flow.sh" "$app" "$base"
+"${compose[@]}" exec -T oidc-provider rm /tmp/fixture-unverified-email
+"${console[@]}" kimai:user:deactivate oidc-fixture >/dev/null
+EXPECT_REJECTION=email-disabled bash "$repo/tests/http-flow.sh" "$app" "$base"
