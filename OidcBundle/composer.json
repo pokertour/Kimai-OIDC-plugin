@@ -1,0 +1,18 @@
+{
+    "name": "pokertour/kimai-oidc-plugin",
+    "description": "Inert authenticator registration proof of concept for Kimai",
+    "type": "kimai-plugin",
+    "license": "AGPL-3.0-or-later",
+    "autoload": {
+        "psr-4": {
+            "KimaiPlugin\\OidcBundle\\": ""
+        }
+    },
+    "extra": {
+        "kimai": {
+            "name": "OIDC",
+            "require": 27100,
+            "version": "0.1.0"
+        }
+    }
+}
