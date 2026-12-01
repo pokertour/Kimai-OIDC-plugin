@@ -2,9 +2,7 @@
 
 declare(strict_types=1);
 
-use KimaiPlugin\OidcBundle\Security\InertAuthenticator;
-use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Security\Core\Exception\AuthenticationException;
+use KimaiPlugin\OidcBundle\Security\OidcAuthenticator;
 
 require getcwd() . '/vendor/autoload.php';
 
@@ -30,33 +28,17 @@ check(
     && in_array(App\Saml\SamlAuthenticator::class, $securedArea['custom_authenticators'], true),
     'Baseline form entry point, form login, 2FA, LDAP and SAML configuration'
 );
-$baseline['security']['firewalls']['secured_area']['custom_authenticators'][] = InertAuthenticator::class;
-check($plugin === $baseline, 'Only the inert authenticator is appended to the full security configuration');
+$baseline['security']['firewalls']['secured_area']['custom_authenticators'][] = OidcAuthenticator::class;
+check($plugin === $baseline, 'Only the OIDC authenticator is appended to the full security configuration');
 
 $baselineFirewall = file_get_contents("$directory/baseline-firewall");
 $pluginFirewall = file_get_contents("$directory/plugin-firewall");
 $apiFirewall = file_get_contents("$directory/api-firewall");
 check(
     str_contains($baselineFirewall, App\Saml\SamlAuthenticator::class)
-    && !str_contains($baselineFirewall, InertAuthenticator::class)
+    && !str_contains($baselineFirewall, OidcAuthenticator::class)
     && str_contains($pluginFirewall, App\Saml\SamlAuthenticator::class)
-    && substr_count($pluginFirewall, InertAuthenticator::class) === 1
-    && !str_contains($apiFirewall, InertAuthenticator::class),
-    'Compiled container retains SAML and registers the inert authenticator once on secured_area only'
+    && substr_count($pluginFirewall, OidcAuthenticator::class) === 1
+    && !str_contains($apiFirewall, OidcAuthenticator::class),
+    'Compiled container retains SAML and registers the OIDC authenticator once on secured_area only'
 );
-
-$authenticator = new InertAuthenticator();
-foreach (['/en/login', '/auth/saml/acs', '/auth/2fa', '/api/timesheets', '/auth/oidc/callback'] as $path) {
-    check(
-        !$authenticator->supports(Request::create($path))
-        && !$authenticator->supports(Request::create($path, 'POST')),
-        "Authenticator ignores GET and POST $path"
-    );
-}
-
-try {
-    $authenticator->authenticate(Request::create('/auth/oidc/callback'));
-    throw new RuntimeException('Direct authentication unexpectedly succeeded');
-} catch (AuthenticationException) {
-    echo "PASS: Direct authentication fails closed\n";
-}

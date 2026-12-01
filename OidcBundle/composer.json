@@ -1,6 +1,6 @@
 {
     "name": "pokertour/kimai-oidc-plugin",
-    "description": "Inert authenticator registration proof of concept for Kimai",
+    "description": "OpenID Connect authentication for Kimai",
     "type": "kimai-plugin",
     "license": "AGPL-3.0-or-later",
     "autoload": {
@@ -12,7 +12,11 @@
         "kimai": {
             "name": "OIDC",
             "require": 27100,
-            "version": "0.1.0"
+            "version": "0.2.0"
         }
+    },
+    "require": {
+        "php": ">=8.2",
+        "ext-openssl": "*"
     }
 }
