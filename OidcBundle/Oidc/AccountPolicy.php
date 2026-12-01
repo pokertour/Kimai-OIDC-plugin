@@ -28,12 +28,12 @@ final class AccountPolicy
         }
 
         if (!$user instanceof User || !$user->isEnabled()) {
-            throw new \UnexpectedValueException('OIDC account is unavailable.');
+            throw new FlowException('OIDC account is unavailable.');
         }
 
         foreach ($config['claim_requirements'] as $name => $expected) {
             if (!array_key_exists($name, $claims) || $claims[$name] !== $expected) {
-                throw new \UnexpectedValueException('OIDC claim requirement was not met.');
+                throw new FlowException('OIDC claim requirement was not met.');
             }
         }
 
@@ -51,19 +51,21 @@ final class AccountPolicy
             // Reject a login when any existing local role exceeds the external grant.
             $required = array_diff($user->getRoles(), ['ROLE_USER']);
             if ($allowed === [] || array_diff($required, $allowed) !== []) {
-                throw new \UnexpectedValueException('OIDC role requirement was not met.');
+                throw new FlowException('OIDC role requirement was not met.');
             }
         }
 
         return $user;
     }
-    private function findByVerifiedEmail(array $claims, array $links): ?User
+
+    private function findByVerifiedEmail(array $claims, array $links): User
     {
         $email = $claims['email'] ?? null;
-        if (($claims['email_verified'] ?? null) !== true || !is_string($email)
-            || filter_var($email, FILTER_VALIDATE_EMAIL) === false
-        ) {
-            return null;
+        if (!is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            throw new FlowException('ID token is missing a valid email address.');
+        }
+        if (($claims['email_verified'] ?? null) !== true) {
+            throw new FlowException('ID token email is not verified.');
         }
 
         $matches = $this->users->findBy(['email' => $email], null, 2);
@@ -72,7 +74,7 @@ final class AccountPolicy
         if (count($matches) !== 1 || !$user instanceof User || $user->getEmail() !== $email
             || in_array($user->getId(), $links, true)
         ) {
-            return null;
+            throw new FlowException('No unique eligible Kimai account matches the verified email.');
         }
 
         return $user;

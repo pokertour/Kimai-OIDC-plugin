@@ -26,18 +26,19 @@ final class Settings
         $config = json_decode($this->configuration, true, flags: JSON_THROW_ON_ERROR);
         foreach (['issuer', 'client_id', 'redirect_uri'] as $name) {
             if (!is_string($config[$name] ?? null) || $config[$name] === '') {
-                throw new \UnexpectedValueException('Missing OIDC configuration.');
+                throw new FlowException('Missing OIDC configuration.');
             }
         }
 
         self::origin($config['issuer']);
         self::origin($config['redirect_uri']);
         if (!str_ends_with(parse_url($config['redirect_uri'], PHP_URL_PATH) ?? '', '/auth/oidc/callback')) {
-            throw new \UnexpectedValueException('Invalid OIDC callback path.');
+            throw new FlowException('Invalid OIDC callback path.');
         }
 
         $config += [
             'scopes' => [],
+            'trusted_additional_audiences' => [],
             'links' => [],
             'link_by_verified_email' => false,
             'button_label' => 'Sign in with OpenID Connect',
@@ -56,28 +57,38 @@ final class Settings
             || !in_array($config['client_auth'], ['client_secret_basic', 'client_secret_post', 'none'], true)
             || ($config['client_auth'] !== 'none' && $this->secret === '')
         ) {
-            throw new \UnexpectedValueException('Invalid OIDC configuration.');
+            throw new FlowException('Invalid OIDC configuration.');
+        }
+
+        $audiences = $config['trusted_additional_audiences'];
+        if (!is_array($audiences) || !array_is_list($audiences)) {
+            throw new FlowException('Invalid OIDC additional audience list.');
+        }
+        foreach ($audiences as $audience) {
+            if (!is_string($audience) || trim($audience) === '') {
+                throw new FlowException('Invalid OIDC additional audience.');
+            }
         }
 
         foreach ($config['scopes'] as $scope) {
             if (!is_string($scope) || !preg_match('/\A[\x21\x23-\x5B\x5D-\x7E]+\z/', $scope)) {
-                throw new \UnexpectedValueException('Invalid OIDC scope.');
+                throw new FlowException('Invalid OIDC scope.');
             }
         }
 
         foreach ($config['links'] as $links) {
             if (!is_array($links)) {
-                throw new \UnexpectedValueException('Invalid OIDC account links.');
+                throw new FlowException('Invalid OIDC account links.');
             }
         }
 
         foreach ($config['role_map'] as $roles) {
             if (!is_array($roles) || !array_is_list($roles) || $roles === []) {
-                throw new \UnexpectedValueException('Invalid OIDC role mapping.');
+                throw new FlowException('Invalid OIDC role mapping.');
             }
             foreach ($roles as $role) {
                 if (!is_string($role) || !preg_match('/\AROLE_[A-Z0-9_]+\z/', $role)) {
-                    throw new \UnexpectedValueException('Invalid OIDC role mapping.');
+                    throw new FlowException('Invalid OIDC role mapping.');
                 }
             }
         }
@@ -112,7 +123,7 @@ final class Settings
             || isset($parts['fragment']) || isset($parts['query'])
             || preg_match('/[\\\\\x00-\x20\x7f]/', $url)
         ) {
-            throw new \UnexpectedValueException('Invalid OIDC HTTPS URL.');
+            throw new FlowException('Invalid OIDC HTTPS URL.');
         }
 
         return strtolower($parts['host']) . ':' . ($parts['port'] ?? 443);

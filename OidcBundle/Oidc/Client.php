@@ -55,10 +55,11 @@ final class Client
         $transaction = $session->get(self::SESSION_KEY);
         $query = $request->query->all();
 
-        if (!is_array($transaction) || !is_string($query['state'] ?? null)
-            || !hash_equals($transaction['state'], $query['state'])
-        ) {
-            throw new \UnexpectedValueException('Invalid OIDC transaction.');
+        if (!is_array($transaction)) {
+            throw new FlowException('OIDC transaction missing from the browser session.');
+        }
+        if (!is_string($query['state'] ?? null) || !hash_equals($transaction['state'], $query['state'])) {
+            throw new FlowException('OIDC callback state does not match the browser session.');
         }
 
         $session->remove(self::SESSION_KEY);
@@ -70,14 +71,14 @@ final class Client
             || !is_string($query['code'] ?? null) || $query['code'] === '' || strlen($query['code']) > 8192
             || (array_key_exists('iss', $query) && $query['iss'] !== $config['issuer'])
         ) {
-            throw new \UnexpectedValueException('Invalid OIDC authorization response.');
+            throw new FlowException('Invalid OIDC authorization response.');
         }
 
         $provider = $this->discover($config);
         if (($provider['authorization_response_iss_parameter_supported'] ?? false) === true
             && ($query['iss'] ?? null) !== $config['issuer']
         ) {
-            throw new \UnexpectedValueException('Missing OIDC response issuer.');
+            throw new FlowException('Missing OIDC response issuer.');
         }
 
         $token = $this->json('POST', $provider['token_endpoint'], $this->settings->tokenOptions([
@@ -87,12 +88,12 @@ final class Client
             'code_verifier' => $transaction['verifier'],
         ]));
         if (!is_string($token['id_token'] ?? null) || isset($token['error'])) {
-            throw new \UnexpectedValueException('Invalid OIDC token endpoint response.');
+            throw new FlowException('Invalid OIDC token endpoint response.');
         }
 
         $jwks = $this->json('GET', $provider['jwks_uri']);
         if (!is_array($jwks['keys'] ?? null) || !array_is_list($jwks['keys'])) {
-            throw new \UnexpectedValueException('Invalid OIDC key set.');
+            throw new FlowException('Invalid OIDC key set.');
         }
 
         return $this->idToken->verify(
@@ -110,12 +111,12 @@ final class Client
         $origin = Settings::origin($issuer);
         $provider = $this->json('GET', rtrim($issuer, '/') . '/.well-known/openid-configuration');
         if (($provider['issuer'] ?? null) !== $issuer) {
-            throw new \UnexpectedValueException('OIDC discovery issuer mismatch.');
+            throw new FlowException('OIDC discovery issuer mismatch.');
         }
 
         foreach (['authorization_endpoint', 'token_endpoint', 'jwks_uri'] as $name) {
             if (!is_string($provider[$name] ?? null) || Settings::origin($provider[$name]) !== $origin) {
-                throw new \UnexpectedValueException('Unexpected OIDC endpoint origin.');
+                throw new FlowException('Unexpected OIDC endpoint origin.');
             }
         }
 
@@ -131,12 +132,15 @@ final class Client
             'max_duration' => 10,
             'on_progress' => static function (int $downloaded, int $size): void {
                 if ($downloaded > 262144 || $size > 262144) {
-                    throw new \UnexpectedValueException('OIDC response is too large.');
+                    throw new FlowException('OIDC response is too large.');
                 }
             },
         ]);
         if ($response->getStatusCode() !== 200) {
-            throw new \UnexpectedValueException('OIDC endpoint rejected the request.');
+            throw new FlowException(match ($method) {
+                'POST' => 'OIDC token endpoint rejected the code exchange.',
+                default => 'OIDC discovery or signing-key endpoint rejected the request.',
+            });
         }
 
         return $response->toArray();

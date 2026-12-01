@@ -13,6 +13,8 @@ use KimaiPlugin\OidcBundle\Oidc\Client;
 use KimaiPlugin\OidcBundle\Oidc\IdToken;
 use KimaiPlugin\OidcBundle\Oidc\Settings;
 use KimaiPlugin\OidcBundle\Security\OidcAuthenticator;
+use Monolog\Handler\StreamHandler;
+use Monolog\Logger;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\Extension\Extension;
 use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
@@ -34,6 +36,12 @@ final class OidcExtension extends Extension implements PrependExtensionInterface
             '%env(KIMAI_OIDC_CLIENT_SECRET)%',
         ]);
         $container->register('kimai_oidc.http_client', HttpClientInterface::class)->setFactory([HttpClient::class, 'create']);
+        $container->register('kimai_oidc.log_handler', StreamHandler::class)->setArguments([
+            '%kernel.logs_dir%/oidc.log', Logger::WARNING, true, 0640, true,
+        ]);
+        $container->register('kimai_oidc.logger', Logger::class)->setArguments([
+            'kimai_oidc', [new Reference('kimai_oidc.log_handler')],
+        ]);
         $container->register(IdToken::class);
         $container->register(Client::class)->setArguments([
             new Reference(Settings::class),
@@ -49,11 +57,13 @@ final class OidcExtension extends Extension implements PrependExtensionInterface
             new Reference(Client::class),
             new Reference(AccountPolicy::class),
             new Reference('router'),
+            new Reference('kimai_oidc.logger'),
         ]);
         $container->register(OidcController::class)->setPublic(true)->setArguments([
             new Reference(Settings::class),
             new Reference(Client::class),
             new Reference('router'),
+            new Reference('kimai_oidc.logger'),
         ]);
         $container->register(LoginButton::class)->setArguments([
             new Reference(Settings::class),

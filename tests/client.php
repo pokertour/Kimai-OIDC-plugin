@@ -150,6 +150,16 @@ foreach ([
         "Invalid $name is rejected",
     );
 }
+$multiAudience = ['aud' => [$config['client_id'], 'example-project'], 'azp' => $config['client_id']] + $claims;
+$trusted = $config + ['trusted_additional_audiences' => ['example-project']];
+reject(fn () => $verifier->verify(sign($header, $multiAudience, $key), [$jwk], $config, $auth['nonce'], null), 'Unconfigured additional audience is rejected');
+check($verifier->verify(sign($header, $multiAudience, $key), [$jwk], $trusted, $auth['nonce'], null) === $multiAudience, 'Configured project audience and matching authorized party are accepted');
+$withoutAzp = $multiAudience;
+unset($withoutAzp['azp']);
+reject(fn () => $verifier->verify(sign($header, $withoutAzp, $key), [$jwk], $trusted, $auth['nonce'], null), 'Multiple audiences without an authorized party are rejected');
+reject(fn () => $verifier->verify(sign($header, ['azp' => 'other-client'] + $multiAudience, $key), [$jwk], $trusted, $auth['nonce'], null), 'Multiple audiences with the wrong authorized party are rejected');
+reject(fn () => $verifier->verify(sign($header, ['aud' => ['example-project']] + $multiAudience, $key), [$jwk], $trusted, $auth['nonce'], null), 'Trusting a project audience still requires the configured client ID');
+
 $otherKey = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
 reject(fn () => $verifier->verify(sign($header, $claims, $otherKey), [$jwk], $config, $auth['nonce'], null), 'Invalid RSA signature is rejected');
 reject(fn () => $verifier->verify(sign(['alg' => 'none'] + $header, $claims, $key), [$jwk], $config, $auth['nonce'], null), 'Unapproved algorithm is rejected');

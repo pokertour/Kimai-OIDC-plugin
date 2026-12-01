@@ -97,7 +97,7 @@ echo 'PASS: OIDC routes and button are inactive by default'
 docker exec -i -u www-data -w /opt/kimai "$app" sh -c 'umask 077; cat > .env.prod.local' <<'ENV'
 KIMAI_OIDC_ENABLED=1
 KIMAI_OIDC_CLIENT_SECRET=fixture-secret
-KIMAI_OIDC_CONFIG='{"issuer":"https://oidc-provider:9443","client_id":"fixture-client","redirect_uri":"https://time.example.com/auth/oidc/callback","scopes":["profile","fixture:scope"],"button_label":"Company <SSO>","button_variant":"primary","links":{"https://oidc-provider:9443":{"fixture-subject":1}},"claim_requirements":{"email_verified":true},"role_claim":"groups","role_map":{"fixture-admins":["ROLE_ADMIN"]}}'
+KIMAI_OIDC_CONFIG='{"issuer":"https://oidc-provider:9443","client_id":"fixture-client","trusted_additional_audiences":["fixture-project"],"redirect_uri":"https://time.example.com/auth/oidc/callback","scopes":["profile","fixture:scope"],"button_label":"Company <SSO>","button_variant":"primary","links":{"https://oidc-provider:9443":{"fixture-subject":1}},"claim_requirements":{"email_verified":true},"role_claim":"groups","role_map":{"fixture-admins":["ROLE_ADMIN"]}}'
 ENV
 
 CHECK_TOTP=1 bash "$repo/tests/http-flow.sh" "$app" "$base"
@@ -120,3 +120,11 @@ EXPECT_REJECTION=email-unverified bash "$repo/tests/http-flow.sh" "$app" "$base"
 "${compose[@]}" exec -T oidc-provider rm /tmp/fixture-unverified-email
 "${console[@]}" kimai:user:deactivate oidc-fixture >/dev/null
 EXPECT_REJECTION=email-disabled bash "$repo/tests/http-flow.sh" "$app" "$base"
+
+docker exec "$app" grep -F 'ID token email is not verified.' /opt/kimai/var/log/oidc.log >/dev/null
+docker exec "$app" grep -F 'OIDC account is unavailable.' /opt/kimai/var/log/oidc.log >/dev/null
+if docker exec "$app" grep -Eq 'fixture-secret|oidc-fixture@example.com|id_token' /opt/kimai/var/log/oidc.log; then
+    echo 'Unexpected sensitive data in OIDC diagnostic log' >&2
+    exit 1
+fi
+echo 'PASS: Diagnostics record safe reasons without provider data'

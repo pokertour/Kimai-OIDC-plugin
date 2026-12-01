@@ -76,7 +76,8 @@ while ($connection = @stream_socket_accept($server, -1)) {
             clearstatcache();
             $message = base64Url(json_encode(['alg' => 'RS256', 'kid' => 'fixture-key'], JSON_THROW_ON_ERROR))
                 . '.' . base64Url(json_encode([
-                    'iss' => $issuer, 'sub' => 'fixture-subject', 'aud' => $query['client_id'],
+                    'iss' => $issuer, 'sub' => 'fixture-subject',
+                    'aud' => [$query['client_id'], 'fixture-project'], 'azp' => $query['client_id'],
                     'nonce' => $query['nonce'], 'iat' => time(), 'exp' => time() + 300,
                     'groups' => ['fixture-admins'],
                     'email' => 'oidc-fixture@example.com',

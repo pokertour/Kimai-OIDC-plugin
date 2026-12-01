@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KimaiPlugin\OidcBundle\Controller;
 
 use KimaiPlugin\OidcBundle\Oidc\Client;
+use KimaiPlugin\OidcBundle\Oidc\FlowException;
 use KimaiPlugin\OidcBundle\Oidc\Settings;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,6 +21,7 @@ final class OidcController
         private readonly Settings $settings,
         private readonly Client $client,
         private readonly UrlGeneratorInterface $urls,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -27,7 +30,14 @@ final class OidcController
         $this->requireEnabled();
         try {
             $target = $this->client->begin($request);
-        } catch (\UnexpectedValueException | \JsonException | ExceptionInterface) {
+        } catch (FlowException | \JsonException | ExceptionInterface $error) {
+            $this->logger->warning('Kimai OIDC start failed.', [
+                'reason' => match (true) {
+                    $error instanceof FlowException => $error->getMessage(),
+                    $error instanceof \JsonException => 'Invalid JSON configuration or ID token.',
+                    default => 'Provider HTTP request or response failed.',
+                },
+            ]);
             $target = $this->urls->generate('kimai_oidc_failed');
         }
 
