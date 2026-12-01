@@ -1,0 +1,6 @@
+sign_in_failed:
+    title: "Connexion impossible"
+    description: "Relance la connexion pour accéder à Kimai."
+    help: "Si le problème persiste, contacte ton administrateur Kimai pour vérifier tes accès."
+    retry: "Réessayer la connexion SSO"
+    back: "Retour à la connexion Kimai"
