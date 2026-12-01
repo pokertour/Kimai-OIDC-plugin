@@ -64,6 +64,7 @@ final class OidcExtension extends Extension implements PrependExtensionInterface
             new Reference(Client::class),
             new Reference('router'),
             new Reference('kimai_oidc.logger'),
+            new Reference('twig'),
         ]);
         $container->register(LoginButton::class)->setArguments([
             new Reference(Settings::class),

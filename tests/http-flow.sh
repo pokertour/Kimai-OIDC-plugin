@@ -61,7 +61,17 @@ echo 'PASS: Browser session reaches the protected homepage as the linked account
 
 complete
 [[ "$target" == /auth/oidc/failed ]]
-[[ "$(curl_local -o /dev/null -w '%{http_code}' "$base$target")" == 401 ]]
+[[ "$(curl_local -D "$work/failed-headers" -o "$work/failed" -w '%{http_code}' "$base$target")" == 401 ]]
+grep -qi '^Cache-Control:.*no-store' "$work/failed-headers"
+grep -q 'Try SSO again' "$work/failed"
+grep -q 'href="/auth/oidc/start"' "$work/failed"
+grep -q 'Back to Kimai login' "$work/failed"
+grep -q 'href="/en/login"' "$work/failed"
+if grep -q 'OIDC transaction missing from the browser session' "$work/failed"; then
+    echo 'Unexpected internal diagnostic on the failure page' >&2
+    exit 1
+fi
+echo 'PASS: The themed failure page offers retry and login actions without diagnostics'
 echo 'PASS: An already consumed authorization response is rejected'
 
 curl_local -f -o /dev/null -b "$work/cookies" -c "$work/cookies" "$base/en/logout"

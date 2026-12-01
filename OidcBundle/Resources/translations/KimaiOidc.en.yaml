@@ -1,0 +1,6 @@
+sign_in_failed:
+    title: "We couldn’t sign you in"
+    description: "Start a new sign-in attempt to continue to Kimai."
+    help: "If the issue persists, contact your Kimai administrator to check your access."
+    retry: "Try SSO again"
+    back: "Back to Kimai login"

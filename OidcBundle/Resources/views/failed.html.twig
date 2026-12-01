@@ -1,0 +1,22 @@
+{% extends 'security/login.html.twig' %}
+
+{% trans_default_domain 'KimaiOidc' %}
+
+{% block title %}{{ 'sign_in_failed.title'|trans }} · {{ parent() }}{% endblock %}
+{% block login_social_auth %}{% endblock %}
+{% block registration %}{% endblock %}
+
+{% block login_box %}
+    <div class="card-body">
+        <div class="text-center mb-4">
+            <span class="avatar avatar-lg bg-warning-lt mb-3" aria-hidden="true">{{ icon('warning') }}</span>
+            <h2 class="card-title mb-3">{{ 'sign_in_failed.title'|trans }}</h2>
+            <p class="mb-2">{{ 'sign_in_failed.description'|trans }}</p>
+            <p class="text-body-secondary mb-0">{{ 'sign_in_failed.help'|trans }}</p>
+        </div>
+        <div class="d-grid gap-2">
+            <a class="btn btn-primary" href="{{ path('kimai_oidc_start') }}">{{ 'sign_in_failed.retry'|trans }}</a>
+            <a class="btn btn-outline-secondary" href="{{ path('login') }}">{{ 'sign_in_failed.back'|trans }}</a>
+        </div>
+    </div>
+{% endblock %}
