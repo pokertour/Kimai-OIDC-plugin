@@ -18,9 +18,15 @@ final class AccountPolicy
     public function resolve(array $claims): User
     {
         $config = $this->settings->get();
-        // Links are issuer-scoped and use the database ID so username reuse cannot inherit a link.
-        $id = $config['links'][$claims['iss']][$claims['sub']] ?? null;
-        $user = is_int($id) && $id > 0 ? $this->users->find($id) : null;
+        // A manual link takes precedence, even if its account is unavailable.
+        $links = $config['links'][$claims['iss']] ?? [];
+        if (array_key_exists($claims['sub'], $links)) {
+            $id = $links[$claims['sub']];
+            $user = is_int($id) && $id > 0 ? $this->users->find($id) : null;
+        } else {
+            $user = $config['link_by_verified_email'] ? $this->findByVerifiedEmail($claims, $links) : null;
+        }
+
         if (!$user instanceof User || !$user->isEnabled()) {
             throw new \UnexpectedValueException('OIDC account is unavailable.');
         }
@@ -47,6 +53,26 @@ final class AccountPolicy
             if ($allowed === [] || array_diff($required, $allowed) !== []) {
                 throw new \UnexpectedValueException('OIDC role requirement was not met.');
             }
+        }
+
+        return $user;
+    }
+    private function findByVerifiedEmail(array $claims, array $links): ?User
+    {
+        $email = $claims['email'] ?? null;
+        if (($claims['email_verified'] ?? null) !== true || !is_string($email)
+            || filter_var($email, FILTER_VALIDATE_EMAIL) === false
+        ) {
+            return null;
+        }
+
+        $matches = $this->users->findBy(['email' => $email], null, 2);
+        $user = $matches[0] ?? null;
+        // Check the exact address after lookup because database collation rules can be broader.
+        if (count($matches) !== 1 || !$user instanceof User || $user->getEmail() !== $email
+            || in_array($user->getId(), $links, true)
+        ) {
+            return null;
         }
 
         return $user;

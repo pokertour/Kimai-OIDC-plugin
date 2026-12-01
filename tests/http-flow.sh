@@ -41,6 +41,9 @@ if [[ -n "${EXPECT_REJECTION:-}" ]]; then
     grep -q 'name="_password"' "$work/rejected-login"
     case "$EXPECT_REJECTION" in
         role) echo 'PASS: The role gate denies a local administrator whose signed group grants only ROLE_USER' ;;
+        email-unverified) echo 'PASS: An unverified email cannot link a Kimai account' ;;
+        email-disabled) echo 'PASS: A verified email cannot link a disabled Kimai account' ;;
+        email-reserved) echo 'PASS: Email matching cannot take over an explicitly linked account' ;;
         link) echo 'PASS: An unlinked OIDC identity cannot establish a session' ;;
         *) exit 1 ;;
     esac

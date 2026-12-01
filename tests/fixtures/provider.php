@@ -73,11 +73,14 @@ while ($connection = @stream_socket_accept($server, -1)) {
             && ($params['redirect_uri'] ?? null) === $query['redirect_uri']
             && base64Url(hash('sha256', $params['code_verifier'] ?? '', true)) === $query['code_challenge']
         ) {
+            clearstatcache();
             $message = base64Url(json_encode(['alg' => 'RS256', 'kid' => 'fixture-key'], JSON_THROW_ON_ERROR))
                 . '.' . base64Url(json_encode([
                     'iss' => $issuer, 'sub' => 'fixture-subject', 'aud' => $query['client_id'],
                     'nonce' => $query['nonce'], 'iat' => time(), 'exp' => time() + 300,
-                    'groups' => ['fixture-admins'], 'email_verified' => true,
+                    'groups' => ['fixture-admins'],
+                    'email' => 'oidc-fixture@example.com',
+                    'email_verified' => !is_file('/tmp/fixture-unverified-email'),
                 ], JSON_THROW_ON_ERROR));
             openssl_sign($message, $signature, $key, OPENSSL_ALGO_SHA256);
             $response = ['id_token' => $message . '.' . base64Url($signature)];

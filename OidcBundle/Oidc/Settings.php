@@ -39,6 +39,7 @@ final class Settings
         $config += [
             'scopes' => [],
             'links' => [],
+            'link_by_verified_email' => false,
             'button_label' => 'Sign in with OpenID Connect',
             'button_variant' => 'outline-primary',
             'client_auth' => 'client_secret_basic',
@@ -48,7 +49,7 @@ final class Settings
         ];
 
         if (!is_array($config['scopes']) || !array_is_list($config['scopes'])
-            || !is_array($config['links']) || !is_array($config['claim_requirements'])
+            || !is_bool($config['link_by_verified_email']) || !is_array($config['links']) || !is_array($config['claim_requirements'])
             || !is_array($config['role_map']) || !is_string($config['role_claim'])
             || !is_string($config['button_label']) || trim($config['button_label']) === ''
             || !in_array($config['button_variant'], ['outline-primary', 'primary', 'outline-secondary'], true)
@@ -61,6 +62,12 @@ final class Settings
         foreach ($config['scopes'] as $scope) {
             if (!is_string($scope) || !preg_match('/\A[\x21\x23-\x5B\x5D-\x7E]+\z/', $scope)) {
                 throw new \UnexpectedValueException('Invalid OIDC scope.');
+            }
+        }
+
+        foreach ($config['links'] as $links) {
+            if (!is_array($links)) {
+                throw new \UnexpectedValueException('Invalid OIDC account links.');
             }
         }
 
