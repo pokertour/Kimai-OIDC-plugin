@@ -6,7 +6,9 @@ namespace KimaiPlugin\OidcBundle\Security;
 
 use KimaiPlugin\OidcBundle\Oidc\AccountPolicy;
 use KimaiPlugin\OidcBundle\Oidc\Client;
+use KimaiPlugin\OidcBundle\Oidc\FlowException;
 use KimaiPlugin\OidcBundle\Oidc\Settings;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,6 +29,7 @@ final class OidcAuthenticator extends AbstractAuthenticator implements Interacti
         private readonly Client $client,
         private readonly AccountPolicy $accounts,
         private readonly UrlGeneratorInterface $urls,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -45,7 +48,14 @@ final class OidcAuthenticator extends AbstractAuthenticator implements Interacti
     {
         try {
             $user = $this->accounts->resolve($this->client->complete($request));
-        } catch (\UnexpectedValueException | \JsonException | ExceptionInterface) {
+        } catch (FlowException | \JsonException | ExceptionInterface $error) {
+            $this->logger->warning('Kimai OIDC callback failed.', [
+                'reason' => match (true) {
+                    $error instanceof FlowException => $error->getMessage(),
+                    $error instanceof \JsonException => 'Invalid JSON configuration or ID token.',
+                    default => 'Provider HTTP request or response failed.',
+                },
+            ]);
             throw new AuthenticationException('OpenID Connect sign-in failed.');
         }
 

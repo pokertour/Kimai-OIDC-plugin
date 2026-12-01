@@ -120,3 +120,11 @@ EXPECT_REJECTION=email-unverified bash "$repo/tests/http-flow.sh" "$app" "$base"
 "${compose[@]}" exec -T oidc-provider rm /tmp/fixture-unverified-email
 "${console[@]}" kimai:user:deactivate oidc-fixture >/dev/null
 EXPECT_REJECTION=email-disabled bash "$repo/tests/http-flow.sh" "$app" "$base"
+
+docker exec "$app" grep -F 'ID token email is not verified.' /opt/kimai/var/log/oidc.log >/dev/null
+docker exec "$app" grep -F 'OIDC account is unavailable.' /opt/kimai/var/log/oidc.log >/dev/null
+if docker exec "$app" grep -Eq 'fixture-secret|oidc-fixture@example.com|id_token' /opt/kimai/var/log/oidc.log; then
+    echo 'Unexpected sensitive data in OIDC diagnostic log' >&2
+    exit 1
+fi
+echo 'PASS: Diagnostics record safe reasons without provider data'

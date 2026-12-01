@@ -73,6 +73,10 @@ The supported discovery profile uses a single issuer per Kimai deployment, HTTPS
 
 Use a normal SameSite=Lax session cookie policy for the cross-site top-level callback and Secure cookies on HTTPS. Configure the web server and upstream proxies to omit or redact query strings on `/auth/oidc/callback` so authorization codes do not appear in access logs. The plugin stores a short-lived single-use transaction in the browser's server-side session and does not persist provider tokens.
 
+## Diagnose a failed sign-in
+
+After reproducing the failure, check the last entries in Kimai's `var/log/oidc.log`. The plugin records the failing step and a fixed diagnostic message. The log excludes tokens, authorization codes, email addresses and the provider response body.
+
 ## Logout and rollback
 
 Use Kimai's ordinary logout to end the local session. The provider session is managed by the provider, so a later OIDC sign-in may reuse it.

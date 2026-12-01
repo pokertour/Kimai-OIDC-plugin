@@ -15,7 +15,7 @@ final class IdToken
     {
         $decoded = base64_decode(strtr($value, '-_', '+/'), true);
         if ($decoded === false || $value === '' || self::encode($decoded) !== $value) {
-            throw new \UnexpectedValueException('Invalid OIDC token encoding.');
+            throw new FlowException('Invalid OIDC token encoding.');
         }
 
         return $decoded;
@@ -26,7 +26,7 @@ final class IdToken
     {
         $parts = explode('.', $token);
         if (count($parts) !== 3 || strlen($token) > 32768) {
-            throw new \UnexpectedValueException('Invalid OIDC token.');
+            throw new FlowException('Invalid OIDC token.');
         }
 
         [$header, $payload, $signature] = $parts;
@@ -34,14 +34,14 @@ final class IdToken
         if (($metadata['alg'] ?? null) !== 'RS256' || isset($metadata['crit'])
             || !is_string($metadata['kid'] ?? null) || $metadata['kid'] === ''
         ) {
-            throw new \UnexpectedValueException('Unsupported OIDC token header.');
+            throw new FlowException('Unsupported OIDC token header.');
         }
 
         $matches = array_values(array_filter($keys, static fn ($key): bool =>
             is_array($key) && ($key['kid'] ?? null) === $metadata['kid']
         ));
         if (count($matches) !== 1) {
-            throw new \UnexpectedValueException('Unknown or ambiguous OIDC signing key.');
+            throw new FlowException('Unknown or ambiguous OIDC signing key.');
         }
 
         $key = $matches[0];
@@ -50,13 +50,13 @@ final class IdToken
             || (isset($key['key_ops']) && (!is_array($key['key_ops']) || !in_array('verify', $key['key_ops'], true)))
             || !is_string($key['n'] ?? null) || !is_string($key['e'] ?? null)
         ) {
-            throw new \UnexpectedValueException('Invalid OIDC signing key.');
+            throw new FlowException('Invalid OIDC signing key.');
         }
 
         $modulus = self::decode($key['n']);
         $exponent = self::decode($key['e']);
         if (strlen($modulus) < 256 || strlen($modulus) > 1024 || strlen($exponent) > 8) {
-            throw new \UnexpectedValueException('Unsupported OIDC signing key size.');
+            throw new FlowException('Unsupported OIDC signing key size.');
         }
 
         $rsa = self::der(0x30, self::integer($modulus) . self::integer($exponent));
@@ -66,7 +66,7 @@ final class IdToken
         if ($publicKey === false || (openssl_pkey_get_details($publicKey)['bits'] ?? 0) < 2048
             || openssl_verify("$header.$payload", self::decode($signature), $publicKey, OPENSSL_ALGO_SHA256) !== 1
         ) {
-            throw new \UnexpectedValueException('Invalid OIDC signature.');
+            throw new FlowException('Invalid OIDC signature.');
         }
 
         $claims = json_decode(self::decode($payload), true, flags: JSON_THROW_ON_ERROR);
@@ -83,13 +83,13 @@ final class IdToken
             || (array_key_exists('nbf', $claims) && (!is_int($claims['nbf']) || $claims['nbf'] > $now + 60))
             || !is_string($claims['nonce'] ?? null) || !hash_equals($nonce, $claims['nonce'])
         ) {
-            throw new \UnexpectedValueException('Invalid OIDC claims.');
+            throw new FlowException('Invalid OIDC claims.');
         }
 
         if (array_key_exists('at_hash', $claims) && ($accessToken === null
             || $claims['at_hash'] !== self::encode(substr(hash('sha256', $accessToken, true), 0, 16)))
         ) {
-            throw new \UnexpectedValueException('Invalid OIDC access token hash.');
+            throw new FlowException('Invalid OIDC access token hash.');
         }
 
         return $claims;
